@@ -6,6 +6,11 @@
         {
         }
 
+        public ExplorerBot(Guid id, string name, int battery, int reactions)
+            : base(id, name, battery, reactions)
+        {
+        }
+
         public string Scan()
         {
             if (Battery < 5)

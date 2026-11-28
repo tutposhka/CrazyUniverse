@@ -6,6 +6,11 @@
         {
         }
 
+        public RepairBot(Guid id, string name, int battery, int reactions)
+            : base(id, name, battery, reactions)
+        {
+        }
+
         public string Repair(Robot robot)
         {
             if (Battery < 10)

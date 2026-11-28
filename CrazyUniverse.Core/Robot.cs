@@ -4,6 +4,7 @@ namespace CrazyUniverse.Core
 {
     public abstract class Robot : INotifyPropertyChanged
     {
+        public Guid Id { get; }
         public string Name { get; }
         public int Battery { get; private set; }
         public int Reactions { get; private set; }
@@ -21,7 +22,17 @@ namespace CrazyUniverse.Core
         public event Action<string>? ReactionDone;
 
         protected Robot(string name, int battery)
+            : this(Guid.NewGuid(), name, battery, 0)
         {
+        }
+
+        protected Robot(Guid id, string name, int battery, int reactions)
+        {
+            if (id == Guid.Empty)
+            {
+                id = Guid.NewGuid();
+            }
+
             if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 30)
             {
                 throw new ArgumentException("Name must be 1-30 characters");
@@ -32,8 +43,15 @@ namespace CrazyUniverse.Core
                 throw new ArgumentException("Battery must be 0-100");
             }
 
+            if (reactions < 0)
+            {
+                throw new ArgumentException("Reactions cannot be negative");
+            }
+
+            Id = id;
             Name = name.Trim();
             Battery = battery;
+            Reactions = reactions;
         }
 
         public void UseBattery(int amount)
@@ -73,7 +91,7 @@ namespace CrazyUniverse.Core
 
         public virtual string GetInfo()
         {
-            return Name + " | Battery: " + Battery
+            return Name + " [" + Id.ToString().Substring(0, 8) + "] | Battery: " + Battery
                 + "% | Reactions: " + Reactions;
         }
 

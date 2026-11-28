@@ -6,6 +6,11 @@
         {
         }
 
+        public CleanerBot(Guid id, string name, int battery, int reactions)
+            : base(id, name, battery, reactions)
+        {
+        }
+
         public string Charge()
         {
             AddBattery(20);

@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using CrazyUniverse.Core;
+
 namespace CrazyUniverse.WPF.ViewModels
 {
     public class MainViewModel : INotifyPropertyChanged
@@ -13,11 +15,18 @@ namespace CrazyUniverse.WPF.ViewModels
         private Repository<MedicBot> medics = new Repository<MedicBot>();
         private Repository<ChefBot> chefs = new Repository<ChefBot>();
         private Repository<DeliveryBot> deliveries = new Repository<DeliveryBot>();
+
+        private readonly IWorldStorage defaultStorage;
+        private readonly JsonWorldStorage jsonStorage;
+        private readonly XmlWorldStorage xmlStorage;
+        private readonly SqlWorldStorage sqlStorage;
+
         private int selectedType;
         private int sortIndex;
         private Robot? selectedRobot;
         private string robotName = "";
         private string searchText = "";
+        private string statusMessage = "";
 
         public string[] Types { get; } =
         {
@@ -29,6 +38,7 @@ namespace CrazyUniverse.WPF.ViewModels
             "ChefBot",
             "DeliveryBot"
         };
+
         public string[] SortOptions { get; } =
         {
             "Name A-Z",
@@ -42,6 +52,17 @@ namespace CrazyUniverse.WPF.ViewModels
             new ObservableCollection<string>();
 
         public string Stats { get; private set; } = "";
+
+        public string StatusMessage
+        {
+            get { return statusMessage; }
+            set
+            {
+                statusMessage = value;
+                Notify(nameof(StatusMessage));
+            }
+        }
+
         public RelayCommand AddCommand { get; }
         public RelayCommand RemoveCommand { get; }
         public RelayCommand CrazyCommand { get; }
@@ -50,8 +71,18 @@ namespace CrazyUniverse.WPF.ViewModels
         public RelayCommand RepairCommand { get; }
 
         public event PropertyChangedEventHandler? PropertyChanged;
-        public MainViewModel()
+
+        public MainViewModel(
+            IWorldStorage defaultStorage,
+            JsonWorldStorage jsonStorage,
+            XmlWorldStorage xmlStorage,
+            SqlWorldStorage sqlStorage)
         {
+            this.defaultStorage = defaultStorage;
+            this.jsonStorage = jsonStorage;
+            this.xmlStorage = xmlStorage;
+            this.sqlStorage = sqlStorage;
+
             AddCommand = new RelayCommand(
                 AddRobot,
                 () => SelectedType >= 0
@@ -62,6 +93,7 @@ namespace CrazyUniverse.WPF.ViewModels
             RemoveCommand = new RelayCommand(
                 RemoveRobot,
                 () => SelectedRobot != null);
+
             CrazyCommand = new RelayCommand(
                 CrazyAction,
                 () => SelectedRobot != null);
@@ -77,6 +109,20 @@ namespace CrazyUniverse.WPF.ViewModels
             RepairCommand = new RelayCommand(
                 Repair,
                 () => SelectedRobot != null && FindRepairBot() != null);
+
+            HookLogs();
+
+            cleaners.Add(new CleanerBot("Ash", 100));
+            explorers.Add(new ExplorerBot("Pathfinder", 80));
+            repairers.Add(new RepairBot("Marvin", 90));
+            guards.Add(new GuardBot("Revenant", 70));
+
+            UpdateList();
+            StatusMessage = "Active DI storage: " + defaultStorage.GetType().Name;
+        }
+
+        private void HookLogs()
+        {
             cleaners.Log += text => Log.Add("[Cleaner] " + text);
             explorers.Log += text => Log.Add("[Explorer] " + text);
             repairers.Log += text => Log.Add("[Repair] " + text);
@@ -84,12 +130,6 @@ namespace CrazyUniverse.WPF.ViewModels
             medics.Log += text => Log.Add("[Medic] " + text);
             chefs.Log += text => Log.Add("[Chef] " + text);
             deliveries.Log += text => Log.Add("[Delivery] " + text);
-            cleaners.Add(new CleanerBot("Ash", 100));
-            explorers.Add(new ExplorerBot("Pathfinder", 80));
-            repairers.Add(new RepairBot("Marvin", 90));
-            guards.Add(new GuardBot("Revenant", 70));
-
-            UpdateList();
         }
 
         public int SelectedType
@@ -136,6 +176,7 @@ namespace CrazyUniverse.WPF.ViewModels
                 AddCommand.RaiseCanExecuteChanged();
             }
         }
+
         public string SearchText
         {
             get { return searchText; }
@@ -159,6 +200,7 @@ namespace CrazyUniverse.WPF.ViewModels
                 UpdateList();
             }
         }
+
         private IEnumerable<Robot> GetCurrentRobots()
         {
             if (SelectedType == 0)
@@ -180,6 +222,7 @@ namespace CrazyUniverse.WPF.ViewModels
             {
                 return guards.GetAll();
             }
+
             if (SelectedType == 4)
             {
                 return medics.GetAll();
@@ -210,6 +253,157 @@ namespace CrazyUniverse.WPF.ViewModels
             all.AddRange(deliveries.GetAll());
 
             return all;
+        }
+
+        private WorldDto CreateSnapshot()
+        {
+            WorldDto world = new WorldDto();
+
+            AddGroupToDto(world, cleaners.GetAll(), "Cleaners");
+            AddGroupToDto(world, explorers.GetAll(), "Explorers");
+            AddGroupToDto(world, repairers.GetAll(), "Repairers");
+            AddGroupToDto(world, guards.GetAll(), "Guards");
+            AddGroupToDto(world, medics.GetAll(), "Medics");
+            AddGroupToDto(world, chefs.GetAll(), "Chefs");
+            AddGroupToDto(world, deliveries.GetAll(), "Deliveries");
+
+            return world;
+        }
+
+        private void AddGroupToDto(WorldDto world, IEnumerable<Robot> robots, string groupName)
+        {
+            foreach (Robot r in robots)
+            {
+                world.Robots.Add(new RobotDto
+                {
+                    Id = r.Id,
+                    Type = r.GetType().Name,
+                    Name = r.Name,
+                    Battery = r.Battery,
+                    Reactions = r.Reactions,
+                    Group = groupName
+                });
+            }
+        }
+
+        private void RestoreFromDto(WorldDto world)
+        {
+            Repository<CleanerBot> newCleaners = new Repository<CleanerBot>();
+            Repository<ExplorerBot> newExplorers = new Repository<ExplorerBot>();
+            Repository<RepairBot> newRepairers = new Repository<RepairBot>();
+            Repository<GuardBot> newGuards = new Repository<GuardBot>();
+            Repository<MedicBot> newMedics = new Repository<MedicBot>();
+            Repository<ChefBot> newChefs = new Repository<ChefBot>();
+            Repository<DeliveryBot> newDeliveries = new Repository<DeliveryBot>();
+
+            foreach (RobotDto dto in world.Robots)
+            {
+                if (dto.Type == "CleanerBot")
+                {
+                    newCleaners.Add(new CleanerBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                }
+                else if (dto.Type == "ExplorerBot")
+                {
+                    newExplorers.Add(new ExplorerBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                }
+                else if (dto.Type == "RepairBot")
+                {
+                    newRepairers.Add(new RepairBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                }
+                else if (dto.Type == "GuardBot")
+                {
+                    newGuards.Add(new GuardBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                }
+                else if (dto.Type == "MedicBot")
+                {
+                    newMedics.Add(new MedicBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                }
+                else if (dto.Type == "ChefBot")
+                {
+                    newChefs.Add(new ChefBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                }
+                else if (dto.Type == "DeliveryBot")
+                {
+                    newDeliveries.Add(new DeliveryBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                }
+            }
+
+            cleaners = newCleaners;
+            explorers = newExplorers;
+            repairers = newRepairers;
+            guards = newGuards;
+            medics = newMedics;
+            chefs = newChefs;
+            deliveries = newDeliveries;
+
+            Log.Clear();
+            HookLogs();
+            SelectedRobot = null;
+            UpdateList();
+        }
+
+        public async Task SaveToFileAsync(string path)
+        {
+            try
+            {
+                IWorldStorage storage = Path.GetExtension(path).ToLower() == ".xml"
+                    ? xmlStorage
+                    : jsonStorage;
+
+                WorldDto snapshot = CreateSnapshot();
+                await storage.SaveAsync(snapshot, path);
+                StatusMessage = "Saved to " + Path.GetFileName(path);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = "Save failed: " + ex.Message;
+            }
+        }
+
+        public async Task LoadFromFileAsync(string path)
+        {
+            try
+            {
+                IWorldStorage storage = Path.GetExtension(path).ToLower() == ".xml"
+                    ? xmlStorage
+                    : jsonStorage;
+
+                WorldDto loaded = await storage.LoadAsync(path);
+                RestoreFromDto(loaded);
+                StatusMessage = "Loaded from " + Path.GetFileName(path);
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = "Load failed: " + ex.Message;
+            }
+        }
+
+        public async Task SaveToDbAsync()
+        {
+            try
+            {
+                WorldDto snapshot = CreateSnapshot();
+                await sqlStorage.SaveAsync(snapshot, "");
+                StatusMessage = "Saved to LocalDB";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = "DB save failed: " + ex.Message;
+            }
+        }
+
+        public async Task LoadFromDbAsync()
+        {
+            try
+            {
+                WorldDto loaded = await sqlStorage.LoadAsync("");
+                RestoreFromDto(loaded);
+                StatusMessage = "Loaded from LocalDB";
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = "DB load failed: " + ex.Message;
+            }
         }
 
         private void UpdateList()
@@ -298,6 +492,7 @@ namespace CrazyUniverse.WPF.ViewModels
             RobotName = "";
             UpdateList();
         }
+
         private void RemoveRobot()
         {
             if (SelectedRobot is CleanerBot cleaner)
@@ -368,6 +563,7 @@ namespace CrazyUniverse.WPF.ViewModels
 
             UpdateList();
         }
+
         private RepairBot? FindRepairBot()
         {
             return repairers.GetAll()
@@ -385,6 +581,7 @@ namespace CrazyUniverse.WPF.ViewModels
 
             UpdateList();
         }
+
         private void UpdateCommands()
         {
             AddCommand.RaiseCanExecuteChanged();
@@ -394,6 +591,7 @@ namespace CrazyUniverse.WPF.ViewModels
             ScanCommand.RaiseCanExecuteChanged();
             RepairCommand.RaiseCanExecuteChanged();
         }
+
         private void Notify(string property)
         {
             PropertyChanged?.Invoke(
