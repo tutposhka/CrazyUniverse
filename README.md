@@ -87,10 +87,9 @@ WPF desktop application for managing a simulation of autonomous robots (`Cleaner
 
 ### Domain-Driven Design (DDD)
 - **Aggregate Root:** `Repository` manages robot groups and enforces domain invariants (maximum 5 robots per group).
-- **Value Object:** `RobotStatus` encapsulates battery level (`0–100%`) and reaction counter as an immutable record.
+- **Value Object:** `RobotStatus` encapsulates battery level (`0-100%`) and reaction counter as an immutable record.
 - **Factory:** `RobotFactory` centralizes robot creation and validation.
 
 ## How to Run
-1. Ensure SQL Server Express LocalDB is installed and running:
-   ```powershell
-   sqllocaldb start MSSQLLocalDB
+1. Open the solution in Visual Studio 2022 (with SQL Server Express LocalDB installed) and run `CrazyUniverse.WPF` (`F5`).
+2. The database (`CrazyUniverseEfDB`) and its schema are created automatically on first save/load via EF Core migrations.
