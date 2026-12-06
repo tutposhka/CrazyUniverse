@@ -66,29 +66,10 @@ WPF rakendus robotite maailma salvestamiseks ja taastamiseks (JSON, XML, LocalDB
 
 # Crazy Universe (Vol. 5)
 
-WPF desktop application for managing a simulation of autonomous robots (`CleanerBot`, `ExplorerBot`, `RepairBot`, `GuardBot`) with support for JSON, XML, ADO.NET, and Entity Framework Core persistence.
-
-## Tech Stack
-- .NET 8.0 / C# 12
-- WPF (MVVM)
-- Entity Framework Core 8.0 (SQL Server LocalDB)
-- Microsoft.Extensions.DependencyInjection
-
-## Architecture & Refactoring (Vol. 5)
-
-### EF Core & Inheritance Mapping (TPH)
-- Configured `CrazyUniverseDbContext` with Table-Per-Hierarchy (TPH) mapping.
-- All robot types are stored in a single `Robots` table using a `BotType` discriminator column (`Cleaner`, `Explorer`, `Repair`, `Guard`).
-- Initial database schema and snapshot are tracked in `CrazyUniverse.Core/Migrations`.
-
-### SOLID & Dependency Injection
-- `IWorldStorage` defines a unified persistence contract implemented by `JsonWorldStorage`, `XmlWorldStorage`, `SqlWorldStorage` (ADO.NET), and `EfWorldStorage` (EF Core).
-- `MainViewModel` depends only on `IWorldStorage` and receives the active implementation via constructor injection in `App.xaml.cs`.
-
-### Domain-Driven Design (DDD)
-- **Aggregate Root:** `Repository` manages robot groups and enforces domain invariants (maximum 5 robots per group).
-- **Value Object:** `RobotStatus` encapsulates battery level (`0-100%`) and reaction counter as an immutable record.
-- **Factory:** `RobotFactory` centralizes robot creation and validation.
+## Changes
+- **EF Core & TPH:** Added `CrazyUniverseDbContext` with Table-Per-Hierarchy mapping (`Robots` table with `BotType` discriminator) and EF Core migrations (`CrazyUniverse.Core/Migrations`).
+- **SOLID & DI:** Extracted storage logic behind `IWorldStorage` (`JsonWorldStorage`, `XmlWorldStorage`, `SqlWorldStorage`, `EfWorldStorage`) and injected the active implementation into `MainViewModel` via `Microsoft.Extensions.DependencyInjection` in `App.xaml.cs`.
+- **DDD:** Implemented `RobotStatus` as an immutable value object, `RobotFactory` for object creation, and `Repository` as an aggregate root enforcing the 5-robot group limit.
 
 ## How to Run
 1. Open the solution in Visual Studio 2022 (with SQL Server Express LocalDB installed) and run `CrazyUniverse.WPF` (`F5`).
