@@ -63,3 +63,34 @@ WPF rakendus robotite maailma salvestamiseks ja taastamiseks (JSON, XML, LocalDB
 5. Taaskäivita rakendus ja laadi salvestatud failid (`Load JSON/XML`) - kontrolli ID-de, olekute ja reaktsioonide taastumist.
 6. Proovi laadida vigast faili - kuvatakse veateade ja senine maailm jääb alles.
 7. Salvesta ja laadi maailm andmebaasist (`Save LocalDB` / `Load LocalDB`).
+
+# Crazy Universe (Vol. 5)
+
+WPF desktop application for managing a simulation of autonomous robots (`CleanerBot`, `ExplorerBot`, `RepairBot`, `GuardBot`) with support for JSON, XML, ADO.NET, and Entity Framework Core persistence.
+
+## Tech Stack
+- .NET 8.0 / C# 12
+- WPF (MVVM)
+- Entity Framework Core 8.0 (SQL Server LocalDB)
+- Microsoft.Extensions.DependencyInjection
+
+## Architecture & Refactoring (Vol. 5)
+
+### EF Core & Inheritance Mapping (TPH)
+- Configured `CrazyUniverseDbContext` with Table-Per-Hierarchy (TPH) mapping.
+- All robot types are stored in a single `Robots` table using a `BotType` discriminator column (`Cleaner`, `Explorer`, `Repair`, `Guard`).
+- Initial database schema and snapshot are tracked in `CrazyUniverse.Core/Migrations`.
+
+### SOLID & Dependency Injection
+- `IWorldStorage` defines a unified persistence contract implemented by `JsonWorldStorage`, `XmlWorldStorage`, `SqlWorldStorage` (ADO.NET), and `EfWorldStorage` (EF Core).
+- `MainViewModel` depends only on `IWorldStorage` and receives the active implementation via constructor injection in `App.xaml.cs`.
+
+### Domain-Driven Design (DDD)
+- **Aggregate Root:** `Repository` manages robot groups and enforces domain invariants (maximum 5 robots per group).
+- **Value Object:** `RobotStatus` encapsulates battery level (`0–100%`) and reaction counter as an immutable record.
+- **Factory:** `RobotFactory` centralizes robot creation and validation.
+
+## How to Run
+1. Ensure SQL Server Express LocalDB is installed and running:
+   ```powershell
+   sqllocaldb start MSSQLLocalDB
