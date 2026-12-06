@@ -6,13 +6,12 @@ namespace CrazyUniverse.Core
     {
         public Guid Id { get; }
         public string Name { get; }
-        public int Battery { get; private set; }
-        public int Reactions { get; private set; }
+        public RobotStatus Status { get; private set; }
 
-        public string Info
-        {
-            get { return GetInfo(); }
-        }
+        public int Battery => Status.Battery;
+        public int Reactions => Status.Reactions;
+
+        public string Info => GetInfo();
 
         internal bool InRepository { get; set; }
 
@@ -38,20 +37,9 @@ namespace CrazyUniverse.Core
                 throw new ArgumentException("Name must be 1-30 characters");
             }
 
-            if (battery < 0 || battery > 100)
-            {
-                throw new ArgumentException("Battery must be 0-100");
-            }
-
-            if (reactions < 0)
-            {
-                throw new ArgumentException("Reactions cannot be negative");
-            }
-
             Id = id;
             Name = name.Trim();
-            Battery = battery;
-            Reactions = reactions;
+            Status = RobotStatus.Create(battery, reactions);
         }
 
         public void UseBattery(int amount)
@@ -61,8 +49,10 @@ namespace CrazyUniverse.Core
                 throw new ArgumentException("Amount cannot be negative");
             }
 
-            Battery = Math.Max(0, Battery - amount);
+            int nextBattery = Math.Max(0, Battery - amount);
+            Status = Status with { Battery = nextBattery };
 
+            Notify(nameof(Status));
             Notify(nameof(Battery));
             Notify(nameof(Info));
         }
@@ -74,17 +64,10 @@ namespace CrazyUniverse.Core
                 throw new ArgumentException("Amount cannot be negative");
             }
 
-            int space = 100 - Battery;
+            int nextBattery = Math.Min(100, Battery + amount);
+            Status = Status with { Battery = nextBattery };
 
-            if (amount > space)
-            {
-                Battery = 100;
-            }
-            else
-            {
-                Battery += amount;
-            }
-
+            Notify(nameof(Status));
             Notify(nameof(Battery));
             Notify(nameof(Info));
         }
@@ -108,7 +91,7 @@ namespace CrazyUniverse.Core
                 return;
             }
 
-            Reactions++;
+            Status = Status with { Reactions = Reactions + 1 };
 
             string message;
 
@@ -126,6 +109,7 @@ namespace CrazyUniverse.Core
                 message = ReactToAction(e.Actor) + " (-1 battery)";
             }
 
+            Notify(nameof(Status));
             Notify(nameof(Reactions));
             Notify(nameof(Info));
 

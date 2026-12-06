@@ -4,7 +4,9 @@ namespace CrazyUniverse.Core
 {
     public class Repository<T> : IRepository<T> where T : Robot
     {
-        private List<T> items = new List<T>();
+        public const int MaxCapacity = 5;
+
+        private readonly List<T> items = new List<T>();
 
         public event EventHandler<RobotEventArgs>? Changed;
         public event Action<string>? Log;
@@ -14,6 +16,11 @@ namespace CrazyUniverse.Core
             if (item.InRepository)
             {
                 throw new ArgumentException("Robot is already in a group");
+            }
+
+            if (items.Count >= MaxCapacity)
+            {
+                throw new InvalidOperationException("Group is full (max " + MaxCapacity + " robots)");
             }
 
             items.Add(item);

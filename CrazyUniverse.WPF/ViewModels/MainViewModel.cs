@@ -8,18 +8,11 @@ namespace CrazyUniverse.WPF.ViewModels
 {
     public class MainViewModel : INotifyPropertyChanged
     {
-        private Repository<CleanerBot> cleaners = new Repository<CleanerBot>();
-        private Repository<ExplorerBot> explorers = new Repository<ExplorerBot>();
-        private Repository<RepairBot> repairers = new Repository<RepairBot>();
-        private Repository<GuardBot> guards = new Repository<GuardBot>();
-        private Repository<MedicBot> medics = new Repository<MedicBot>();
-        private Repository<ChefBot> chefs = new Repository<ChefBot>();
-        private Repository<DeliveryBot> deliveries = new Repository<DeliveryBot>();
+        private Dictionary<string, Repository<Robot>> groups = CreateEmptyGroups();
 
-        private readonly IWorldStorage defaultStorage;
+        private readonly IWorldStorage dbStorage;
         private readonly JsonWorldStorage jsonStorage;
         private readonly XmlWorldStorage xmlStorage;
-        private readonly SqlWorldStorage sqlStorage;
 
         private int selectedType;
         private int sortIndex;
@@ -73,15 +66,13 @@ namespace CrazyUniverse.WPF.ViewModels
         public event PropertyChangedEventHandler? PropertyChanged;
 
         public MainViewModel(
-            IWorldStorage defaultStorage,
+            IWorldStorage dbStorage,
             JsonWorldStorage jsonStorage,
-            XmlWorldStorage xmlStorage,
-            SqlWorldStorage sqlStorage)
+            XmlWorldStorage xmlStorage)
         {
-            this.defaultStorage = defaultStorage;
+            this.dbStorage = dbStorage;
             this.jsonStorage = jsonStorage;
             this.xmlStorage = xmlStorage;
-            this.sqlStorage = sqlStorage;
 
             AddCommand = new RelayCommand(
                 AddRobot,
@@ -112,24 +103,36 @@ namespace CrazyUniverse.WPF.ViewModels
 
             HookLogs();
 
-            cleaners.Add(new CleanerBot("Ash", 100));
-            explorers.Add(new ExplorerBot("Pathfinder", 80));
-            repairers.Add(new RepairBot("Marvin", 90));
-            guards.Add(new GuardBot("Revenant", 70));
+            groups["CleanerBot"].Add(new CleanerBot("Ash", 100));
+            groups["ExplorerBot"].Add(new ExplorerBot("Pathfinder", 80));
+            groups["RepairBot"].Add(new RepairBot("Marvin", 90));
+            groups["GuardBot"].Add(new GuardBot("Revenant", 70));
 
             UpdateList();
-            StatusMessage = "Active DI storage: " + defaultStorage.GetType().Name;
+            StatusMessage = "Active DB storage: " + dbStorage.GetType().Name;
+        }
+
+        private static Dictionary<string, Repository<Robot>> CreateEmptyGroups()
+        {
+            return new Dictionary<string, Repository<Robot>>
+            {
+                ["CleanerBot"] = new Repository<Robot>(),
+                ["ExplorerBot"] = new Repository<Robot>(),
+                ["RepairBot"] = new Repository<Robot>(),
+                ["GuardBot"] = new Repository<Robot>(),
+                ["MedicBot"] = new Repository<Robot>(),
+                ["ChefBot"] = new Repository<Robot>(),
+                ["DeliveryBot"] = new Repository<Robot>()
+            };
         }
 
         private void HookLogs()
         {
-            cleaners.Log += text => Log.Add("[Cleaner] " + text);
-            explorers.Log += text => Log.Add("[Explorer] " + text);
-            repairers.Log += text => Log.Add("[Repair] " + text);
-            guards.Log += text => Log.Add("[Guard] " + text);
-            medics.Log += text => Log.Add("[Medic] " + text);
-            chefs.Log += text => Log.Add("[Chef] " + text);
-            deliveries.Log += text => Log.Add("[Delivery] " + text);
+            foreach (var pair in groups)
+            {
+                string tag = "[" + pair.Key.Replace("Bot", "") + "] ";
+                pair.Value.Log += text => Log.Add(tag + text);
+            }
         }
 
         public int SelectedType
@@ -141,6 +144,7 @@ namespace CrazyUniverse.WPF.ViewModels
                 {
                     return;
                 }
+
                 selectedType = value;
                 SelectedRobot = null;
 
@@ -203,39 +207,9 @@ namespace CrazyUniverse.WPF.ViewModels
 
         private IEnumerable<Robot> GetCurrentRobots()
         {
-            if (SelectedType == 0)
+            if (SelectedType >= 0 && SelectedType < Types.Length)
             {
-                return cleaners.GetAll();
-            }
-
-            if (SelectedType == 1)
-            {
-                return explorers.GetAll();
-            }
-
-            if (SelectedType == 2)
-            {
-                return repairers.GetAll();
-            }
-
-            if (SelectedType == 3)
-            {
-                return guards.GetAll();
-            }
-
-            if (SelectedType == 4)
-            {
-                return medics.GetAll();
-            }
-
-            if (SelectedType == 5)
-            {
-                return chefs.GetAll();
-            }
-
-            if (SelectedType == 6)
-            {
-                return deliveries.GetAll();
+                return groups[Types[SelectedType]].GetAll();
             }
 
             return new List<Robot>();
@@ -243,99 +217,49 @@ namespace CrazyUniverse.WPF.ViewModels
 
         public List<Robot> GetAllRobots()
         {
-            List<Robot> all = new List<Robot>();
-            all.AddRange(cleaners.GetAll());
-            all.AddRange(explorers.GetAll());
-            all.AddRange(repairers.GetAll());
-            all.AddRange(guards.GetAll());
-            all.AddRange(medics.GetAll());
-            all.AddRange(chefs.GetAll());
-            all.AddRange(deliveries.GetAll());
-
-            return all;
+            return groups.Values.SelectMany(g => g.GetAll()).ToList();
         }
 
         private WorldDto CreateSnapshot()
         {
             WorldDto world = new WorldDto();
 
-            AddGroupToDto(world, cleaners.GetAll(), "Cleaners");
-            AddGroupToDto(world, explorers.GetAll(), "Explorers");
-            AddGroupToDto(world, repairers.GetAll(), "Repairers");
-            AddGroupToDto(world, guards.GetAll(), "Guards");
-            AddGroupToDto(world, medics.GetAll(), "Medics");
-            AddGroupToDto(world, chefs.GetAll(), "Chefs");
-            AddGroupToDto(world, deliveries.GetAll(), "Deliveries");
+            foreach (var pair in groups)
+            {
+                string groupName = pair.Key + "s";
+                foreach (Robot r in pair.Value.GetAll())
+                {
+                    world.Robots.Add(new RobotDto
+                    {
+                        Id = r.Id,
+                        Type = r.GetType().Name,
+                        Name = r.Name,
+                        Battery = r.Battery,
+                        Reactions = r.Reactions,
+                        Group = groupName
+                    });
+                }
+            }
 
             return world;
         }
 
-        private void AddGroupToDto(WorldDto world, IEnumerable<Robot> robots, string groupName)
-        {
-            foreach (Robot r in robots)
-            {
-                world.Robots.Add(new RobotDto
-                {
-                    Id = r.Id,
-                    Type = r.GetType().Name,
-                    Name = r.Name,
-                    Battery = r.Battery,
-                    Reactions = r.Reactions,
-                    Group = groupName
-                });
-            }
-        }
-
         private void RestoreFromDto(WorldDto world)
         {
-            Repository<CleanerBot> newCleaners = new Repository<CleanerBot>();
-            Repository<ExplorerBot> newExplorers = new Repository<ExplorerBot>();
-            Repository<RepairBot> newRepairers = new Repository<RepairBot>();
-            Repository<GuardBot> newGuards = new Repository<GuardBot>();
-            Repository<MedicBot> newMedics = new Repository<MedicBot>();
-            Repository<ChefBot> newChefs = new Repository<ChefBot>();
-            Repository<DeliveryBot> newDeliveries = new Repository<DeliveryBot>();
+            Dictionary<string, Repository<Robot>> restored = CreateEmptyGroups();
 
             foreach (RobotDto dto in world.Robots)
             {
-                if (dto.Type == "CleanerBot")
+                Robot robot = RobotFactory.CreateFromDto(dto);
+                if (!restored.ContainsKey(dto.Type))
                 {
-                    newCleaners.Add(new CleanerBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
+                    throw new InvalidDataException("Unknown robot group: " + dto.Type);
                 }
-                else if (dto.Type == "ExplorerBot")
-                {
-                    newExplorers.Add(new ExplorerBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
-                }
-                else if (dto.Type == "RepairBot")
-                {
-                    newRepairers.Add(new RepairBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
-                }
-                else if (dto.Type == "GuardBot")
-                {
-                    newGuards.Add(new GuardBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
-                }
-                else if (dto.Type == "MedicBot")
-                {
-                    newMedics.Add(new MedicBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
-                }
-                else if (dto.Type == "ChefBot")
-                {
-                    newChefs.Add(new ChefBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
-                }
-                else if (dto.Type == "DeliveryBot")
-                {
-                    newDeliveries.Add(new DeliveryBot(dto.Id, dto.Name, dto.Battery, dto.Reactions));
-                }
+
+                restored[dto.Type].Add(robot);
             }
 
-            cleaners = newCleaners;
-            explorers = newExplorers;
-            repairers = newRepairers;
-            guards = newGuards;
-            medics = newMedics;
-            chefs = newChefs;
-            deliveries = newDeliveries;
-
+            groups = restored;
             Log.Clear();
             HookLogs();
             SelectedRobot = null;
@@ -383,8 +307,8 @@ namespace CrazyUniverse.WPF.ViewModels
             try
             {
                 WorldDto snapshot = CreateSnapshot();
-                await sqlStorage.SaveAsync(snapshot, "");
-                StatusMessage = "Saved to LocalDB";
+                await dbStorage.SaveAsync(snapshot, "");
+                StatusMessage = "Saved via " + dbStorage.GetType().Name;
             }
             catch (Exception ex)
             {
@@ -396,9 +320,9 @@ namespace CrazyUniverse.WPF.ViewModels
         {
             try
             {
-                WorldDto loaded = await sqlStorage.LoadAsync("");
+                WorldDto loaded = await dbStorage.LoadAsync("");
                 RestoreFromDto(loaded);
-                StatusMessage = "Loaded from LocalDB";
+                StatusMessage = "Loaded via " + dbStorage.GetType().Name;
             }
             catch (Exception ex)
             {
@@ -439,11 +363,11 @@ namespace CrazyUniverse.WPF.ViewModels
                 SelectedRobot = null;
             }
 
-            var groups = GetAllRobots()
+            var typeGroups = GetAllRobots()
                 .GroupBy(r => r.GetType().Name);
 
             Stats = "";
-            foreach (var group in groups)
+            foreach (var group in typeGroups)
             {
                 Stats += group.Key + ": " + group.Count()
                     + Environment.NewLine;
@@ -460,69 +384,36 @@ namespace CrazyUniverse.WPF.ViewModels
 
         private void AddRobot()
         {
-            string name = RobotName.Trim();
-            if (SelectedType == 0)
+            try
             {
-                cleaners.Add(new CleanerBot(name, 100));
+                string type = Types[SelectedType];
+                string name = RobotName.Trim();
+                Robot robot = RobotFactory.CreateNew(type, name, 100);
+                groups[type].Add(robot);
+
+                RobotName = "";
+                StatusMessage = "Added " + robot.Name;
+                UpdateList();
             }
-            else if (SelectedType == 1)
+            catch (Exception ex)
             {
-                explorers.Add(new ExplorerBot(name, 100));
+                StatusMessage = ex.Message;
             }
-            else if (SelectedType == 2)
-            {
-                repairers.Add(new RepairBot(name, 100));
-            }
-            else if (SelectedType == 3)
-            {
-                guards.Add(new GuardBot(name, 100));
-            }
-            else if (SelectedType == 4)
-            {
-                medics.Add(new MedicBot(name, 100));
-            }
-            else if (SelectedType == 5)
-            {
-                chefs.Add(new ChefBot(name, 100));
-            }
-            else if (SelectedType == 6)
-            {
-                deliveries.Add(new DeliveryBot(name, 100));
-            }
-            RobotName = "";
-            UpdateList();
         }
 
         private void RemoveRobot()
         {
-            if (SelectedRobot is CleanerBot cleaner)
+            if (SelectedRobot == null)
             {
-                cleaners.Remove(cleaner);
+                return;
             }
-            else if (SelectedRobot is ExplorerBot explorer)
+
+            string type = SelectedRobot.GetType().Name;
+            if (groups.ContainsKey(type))
             {
-                explorers.Remove(explorer);
+                groups[type].Remove(SelectedRobot);
             }
-            else if (SelectedRobot is RepairBot repairer)
-            {
-                repairers.Remove(repairer);
-            }
-            else if (SelectedRobot is GuardBot guard)
-            {
-                guards.Remove(guard);
-            }
-            else if (SelectedRobot is MedicBot medic)
-            {
-                medics.Remove(medic);
-            }
-            else if (SelectedRobot is ChefBot chef)
-            {
-                chefs.Remove(chef);
-            }
-            else if (SelectedRobot is DeliveryBot delivery)
-            {
-                deliveries.Remove(delivery);
-            }
+
             SelectedRobot = null;
             UpdateList();
         }
@@ -566,7 +457,9 @@ namespace CrazyUniverse.WPF.ViewModels
 
         private RepairBot? FindRepairBot()
         {
-            return repairers.GetAll()
+            return groups["RepairBot"]
+                .GetAll()
+                .OfType<RepairBot>()
                 .FirstOrDefault(r => r != SelectedRobot);
         }
 
